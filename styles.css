@@ -102,3 +102,27 @@ button:focus-visible,a:focus-visible,input:focus-visible,.day-card:focus-visible
 @media(max-width:560px){.topbar{height:auto;min-height:67px;padding:10px 0;grid-template-columns:minmax(0,1fr) max-content}.top-actions .button{padding:9px 10px;font-size:9px}.live-info{gap:8px}.live-time time{font-size:12px}.live-time span{font-size:9px}.today-shift{max-width:none;flex:1;font-size:9px;padding:6px 8px}}
 @media(max-width:360px){.topbar{grid-template-columns:1fr;gap:8px}.brand{grid-column:1;grid-row:1}.top-actions{grid-column:1;grid-row:2;justify-self:start;gap:5px}.live-info{grid-column:1;grid-row:3;flex-wrap:wrap}.today-shift{flex-basis:100%;margin-left:16px}}
 @media(prefers-reduced-motion:reduce){.live-indicator,.day-card,.day-card.is-today,.app-dialog[open],.app-dialog[open]::backdrop{animation:none!important}.button,.icon-button,.day-card,.progress-track div{transition:none!important}}
+
+html,body{overflow-x:hidden}
+body{padding-bottom:env(safe-area-inset-bottom)}
+.workspace-grid>*,.panel,.live-info,.history-item{min-width:0}
+button,.button,.icon-button,input{-webkit-appearance:none;-webkit-tap-highlight-color:transparent}
+.app-dialog{max-height:88dvh;overflow-y:auto;margin:auto}
+.app-dialog::backdrop{-webkit-backdrop-filter:blur(3px)}
+@media(max-width:640px){
+  .topbar{height:auto;min-height:0;grid-template-columns:minmax(0,1fr) max-content;grid-template-rows:auto auto;gap:10px 8px;padding:10px 0}
+  .brand{grid-column:1;grid-row:1;min-width:0}
+  .top-actions{grid-column:2;grid-row:1;justify-self:end;gap:4px}
+  .top-actions .button{padding:8px 7px;font-size:9px;white-space:nowrap}
+  .top-actions .icon-button{width:32px;height:32px;flex:0 0 32px}
+  .live-info{grid-column:1/-1;grid-row:2;width:100%;justify-content:flex-start;flex-wrap:wrap;gap:8px;padding:0}
+  .live-time{min-width:0}
+  .today-shift{flex:1 1 calc(100% - 24px);max-width:none;margin-left:16px}
+  .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stat-card small{font-size:11px}
+  .calendar-grid{grid-template-columns:repeat(7,minmax(0,1fr))}
+  .day-card{min-height:52px}
+  .day-num{font-size:10px}
+  .day-code{font-size:11px}
+  .text-field{font-size:16px}
+}
