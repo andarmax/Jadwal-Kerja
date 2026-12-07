@@ -446,7 +446,7 @@ export async function recognizeSchedule(input, config = {}, onProgress = () => {
     let headerResult = findDateHeader(fullResult.words);
     let headerWords = fullResult.words;
     if (headerResult.count < 31) {
-      const x = canvas.width * 0.2;
+      const x = target ? Math.max(0, target.x2) : canvas.width * 0.1;
       const y = target ? Math.max(0, target.y1 - canvas.height * 0.14) : 0;
       const cropWidth = canvas.width - x;
       const cropHeight = target ? Math.max(1, target.y1 - y) : canvas.height * 0.34;
@@ -466,7 +466,8 @@ export async function recognizeSchedule(input, config = {}, onProgress = () => {
     let gridDateWords = headerResult.dateWords.map(item => item.word);
     if (headerResult.count < 31) {
       const gridEdges = rowBounds && detectVerticalGrid(
-        colorCanvas, rowBounds.top, rowBounds.bottom, canvas.width * 0.2, canvas.width, 31
+        colorCanvas, rowBounds.top, rowBounds.bottom,
+        target ? Math.max(0, target.x2 + 2) : canvas.width * 0.1, canvas.width, 31
       );
       if (gridEdges) {
         dateEdges = gridEdges;
@@ -482,7 +483,7 @@ export async function recognizeSchedule(input, config = {}, onProgress = () => {
         });
       } else {
         warnings.push('Garis grid tanggal tidak terdeteksi; pemetaan kolom menggunakan pembagian rata area tabel.');
-        const start = canvas.width * 0.2;
+        const start = target ? Math.max(0, target.x2 + 2) : canvas.width * 0.1;
         const pitch = (canvas.width - start) / 31;
         dateEdges = new Map(Array.from({ length: 31 }, (_, index) => {
           const left = start + index * pitch;
