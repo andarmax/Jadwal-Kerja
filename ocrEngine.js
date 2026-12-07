@@ -173,6 +173,57 @@ function cellEdges(dateWords, width) {
   return edges;
 }
 
+export function detectVerticalGrid(canvas, top, bottom, approxStartX, approxEndX, expectedDays) {
+  const left = Math.max(0, Math.floor(approxStartX));
+  const right = Math.min(canvas.width, Math.ceil(approxEndX));
+  const y = Math.max(0, Math.floor(top));
+  const yEnd = Math.min(canvas.height, Math.ceil(bottom));
+  if (right <= left || yEnd <= y || expectedDays < 1) return null;
+
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  const pixels = context.getImageData(left, y, right - left, yEnd - y).data;
+  const darkness = new Float32Array(right - left);
+  const bandHeight = yEnd - y;
+  for (let x = 0; x < darkness.length; x++) {
+    let dark = 0;
+    for (let row = 0; row < bandHeight; row++) {
+      const offset = (row * darkness.length + x) * 4;
+      const luminance = pixels[offset] * 0.299 + pixels[offset + 1] * 0.587 + pixels[offset + 2] * 0.114;
+      if (luminance < 110) dark++;
+    }
+    darkness[x] = dark / bandHeight;
+  }
+
+  const expectedPitch = (right - left) / expectedDays;
+  const candidates = [];
+  for (let x = 0; x < darkness.length; x++) {
+    const value = darkness[x];
+    if (value >= 0.4 && value >= (darkness[x - 1] ?? -Infinity) && value >= (darkness[x + 1] ?? -Infinity)) {
+      candidates.push({ x: left + x, strength: value });
+    }
+  }
+  if (candidates.length < 2) return null;
+
+  const selected = [];
+  for (const candidate of candidates.sort((a, b) => b.strength - a.strength)) {
+    if (selected.every(item => Math.abs(item.x - candidate.x) >= expectedPitch * 0.45)) selected.push(candidate);
+  }
+  if (selected.length < 2) return null;
+  selected.sort((a, b) => a.x - b.x);
+  const gridLeft = selected[0].x;
+  const gridRight = selected.at(-1).x;
+  if (gridRight - gridLeft < expectedPitch * expectedDays * 0.65) return null;
+
+  const edges = new Map();
+  const pitch = (gridRight - gridLeft) / expectedDays;
+  for (let date = 1; date <= expectedDays; date++) {
+    const cellLeft = gridLeft + (date - 1) * pitch;
+    const cellRight = gridLeft + date * pitch;
+    edges.set(date, { left: cellLeft, right: cellRight, center: (cellLeft + cellRight) / 2 });
+  }
+  return edges;
+}
+
 function targetRowBounds(target, nameRows, height) {
   const center = (target.y1 + target.y2) / 2;
   const otherCenters = nameRows.map(row => row.center).filter(value => Math.abs(value - center) > Math.max(4, target.y2 - target.y1));
@@ -231,9 +282,10 @@ async function azureRecognize(canvas, config, onProgress) {
 
 async function createTesseractReader(onProgress) {
   if (!globalThis.Tesseract) throw new Error('Tesseract.js tidak tersedia. Periksa koneksi internet lalu muat ulang halaman.');
+  let reportProgress = onProgress;
   const worker = await Tesseract.createWorker('eng', 1, {
     logger: message => {
-      if (message.status) onProgress(`Tesseract: ${message.status}...`, message.progress || 0);
+      if (message.status) reportProgress(`Tesseract: ${message.status}...`, message.progress || 0);
     }
   });
   try {
@@ -258,6 +310,29 @@ async function createTesseractReader(onProgress) {
         engine: 'Tesseract.js'
       };
     },
+    recognizeSingleWord: async (canvas, onCellProgress) => {
+      const previousProgress = reportProgress;
+      reportProgress = onCellProgress;
+      try {
+        await worker.setParameters({ tessedit_pageseg_mode: Tesseract.PSM?.SINGLE_WORD || '8' });
+        const result = await worker.recognize(canvas);
+        return {
+          text: result.data.text || '',
+          words: (result.data.words || []).map(word => ({
+            text: word.text,
+            x1: word.bbox.x0,
+            y1: word.bbox.y0,
+            x2: word.bbox.x1,
+            y2: word.bbox.y1,
+            confidence: word.confidence
+          })),
+          engine: 'Tesseract.js'
+        };
+      } finally {
+        await worker.setParameters({ tessedit_pageseg_mode: Tesseract.PSM?.AUTO || '3' });
+        reportProgress = previousProgress;
+      }
+    },
     terminate: () => worker.terminate()
   };
 }
@@ -273,14 +348,14 @@ function mapCropWords(result, crop) {
 }
 
 function makeCleanCell(canvas, bounds) {
-  const insetX = (bounds.right - bounds.left) * 0.15;
-  const insetY = (bounds.bottom - bounds.top) * 0.15;
+  const insetX = (bounds.right - bounds.left) * 0.18;
+  const insetY = (bounds.bottom - bounds.top) * 0.18;
   const cell = canvasCrop(canvas, {
     x: bounds.left + insetX,
     y: bounds.top + insetY,
     width: (bounds.right - bounds.left) - insetX * 2,
     height: (bounds.bottom - bounds.top) - insetY * 2
-  }, 4, 22);
+  }, 4, 18);
   const normalized = normalizeGray(cell.canvas);
   return normalized;
 }
@@ -362,15 +437,19 @@ export async function recognizeSchedule(input, config = {}, onProgress = () => {
     const nameCrop = canvasCrop(canvas, { x: 0, y: 0, width: canvas.width * 0.2, height: canvas.height }, 3, 12);
     normalizeGray(nameCrop.canvas);
     const nameResult = await recognizePreferred(nameCrop.canvas, config, getLocalReader, onProgress, warnings, 'Membaca kolom nama');
+    const identified = rowTargetWords(nameResult, nameCrop, rowsFromWords(nameResult.words));
+    const target = identified.target;
+    if (!target) warnings.push('Baris nama ANDAR tidak ditemukan pada crop kolom nama; periksa semua tanggal secara manual.');
+    const rowBounds = target ? targetRowBounds(target, identified.nameRows, canvas.height) : null;
     onProgress('Mencari tanggal dan struktur tabel...', 0.28);
     const fullResult = await recognizePreferred(canvas, config, getLocalReader, onProgress, warnings, 'Membaca tabel');
     let headerResult = findDateHeader(fullResult.words);
     let headerWords = fullResult.words;
     if (headerResult.count < 31) {
       const x = canvas.width * 0.2;
-      const y = 0;
+      const y = target ? Math.max(0, target.y1 - canvas.height * 0.14) : 0;
       const cropWidth = canvas.width - x;
-      const cropHeight = canvas.height * 0.34;
+      const cropHeight = target ? Math.max(1, target.y1 - y) : canvas.height * 0.34;
       const scale = Math.min(2.5, 4000 / cropWidth, 2000 / cropHeight);
       const headerCrop = canvasCrop(canvas, { x, y, width: cropWidth, height: cropHeight }, scale, 8);
       normalizeGray(headerCrop.canvas);
@@ -383,11 +462,45 @@ export async function recognizeSchedule(input, config = {}, onProgress = () => {
       }
     }
     onProgress('Mendeteksi baris ANDAR...', 0.4);
-    const identified = rowTargetWords(nameResult, nameCrop, rowsFromWords(nameResult.words));
-    const target = identified.target;
-    if (!target) warnings.push('Baris nama ANDAR tidak ditemukan pada crop kolom nama; periksa semua tanggal secara manual.');
-    const rowBounds = target ? targetRowBounds(target, identified.nameRows, canvas.height) : null;
-    const dateEdges = cellEdges(headerResult.dateWords, canvas.width);
+    let dateEdges = cellEdges(headerResult.dateWords, canvas.width);
+    let gridDateWords = headerResult.dateWords.map(item => item.word);
+    if (headerResult.count < 31) {
+      const gridEdges = rowBounds && detectVerticalGrid(
+        colorCanvas, rowBounds.top, rowBounds.bottom, canvas.width * 0.2, canvas.width, 31
+      );
+      if (gridEdges) {
+        dateEdges = gridEdges;
+        gridDateWords = Array.from({ length: 31 }, (_, index) => {
+          const date = index + 1;
+          const edge = gridEdges.get(date);
+          const targetHeight = target.y2 - target.y1;
+          const headerCenter = target.y1 - Math.max(10, targetHeight * 2.5);
+          return {
+            text: String(date), x1: edge.center - 1, x2: edge.center + 1,
+            y1: headerCenter - targetHeight / 2, y2: headerCenter + targetHeight / 2, confidence: 100
+          };
+        });
+      } else {
+        warnings.push('Garis grid tanggal tidak terdeteksi; pemetaan kolom menggunakan pembagian rata area tabel.');
+        const start = canvas.width * 0.2;
+        const pitch = (canvas.width - start) / 31;
+        dateEdges = new Map(Array.from({ length: 31 }, (_, index) => {
+          const left = start + index * pitch;
+          const right = left + pitch;
+          return [index + 1, { left, right, center: (left + right) / 2 }];
+        }));
+        gridDateWords = Array.from({ length: 31 }, (_, index) => {
+          const date = index + 1;
+          const edge = dateEdges.get(date);
+          const targetHeight = target ? target.y2 - target.y1 : 1;
+          const headerCenter = target ? target.y1 - Math.max(10, targetHeight * 2.5) : 0;
+          return {
+            text: String(date), x1: edge.center - 1, x2: edge.center + 1,
+            y1: headerCenter - targetHeight / 2, y2: headerCenter + targetHeight / 2, confidence: 0
+          };
+        });
+      }
+    }
     const days = [];
     const cellCrops = [];
     for (let date = 1; date <= 31; date++) {
@@ -408,20 +521,50 @@ export async function recognizeSchedule(input, config = {}, onProgress = () => {
     }
 
     let cellResult = { words: [], text: '' };
+    const cellWordsByIndex = new Map();
     if (cellCrops.length) {
-      const sheet = buildCellSheet(cellCrops);
-      onProgress(`Membaca ${cellCrops.length} sel shift...`, 0.5);
-      cellResult = await recognizePreferred(sheet.canvas, config, getLocalReader, onProgress, warnings, 'Membaca sel shift');
+      if (config.enabled) {
+        const sheet = buildCellSheet(cellCrops);
+        onProgress(`Membaca ${cellCrops.length} sel shift...`, 0.5);
+        try {
+          cellResult = await azureRecognize(sheet.canvas, config, (message, progress) =>
+            onProgress(`Membaca sel shift: ${message}`, 0.56 + progress * 0.34));
+          const shiftsByDate = new Map(cellCrops.map((cell, index) => [cell.date, index]));
+          for (const word of cellResult.words) {
+            const rowIndex = Math.floor((word.y1 + word.y2) / 2 / 144);
+            if (!shiftsByDate.has(cellCrops[rowIndex]?.date)) continue;
+            const words = cellWordsByIndex.get(rowIndex) || [];
+            words.push(word);
+            cellWordsByIndex.set(rowIndex, words);
+          }
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : 'koneksi tidak tersedia';
+          warnings.push(`Azure OCR membaca sel shift gagal (${reason}); digunakan Tesseract.js.`);
+          const reader = await getLocalReader();
+          for (let index = 0; index < cellCrops.length; index++) {
+            const cell = cellCrops[index];
+            const start = 0.5 + index / cellCrops.length * 0.4;
+            onProgress(`Membaca sel tanggal ${cell.date} (${index + 1}/${cellCrops.length})...`, start);
+            const result = await reader.recognizeSingleWord(cell.canvas, (message, progress) =>
+              onProgress(`Tanggal ${cell.date}: ${message}`, Math.min(0.9, start + (progress || 0) * 0.4 / cellCrops.length)));
+            cellResult.text += `${cellResult.text ? '\n' : ''}${result.text}`;
+            cellWordsByIndex.set(index, result.words || []);
+          }
+        }
+      } else {
+        const reader = await getLocalReader();
+        for (let index = 0; index < cellCrops.length; index++) {
+          const cell = cellCrops[index];
+          const start = 0.5 + index / cellCrops.length * 0.4;
+          onProgress(`Membaca sel tanggal ${cell.date} (${index + 1}/${cellCrops.length})...`, start);
+          const result = await reader.recognizeSingleWord(cell.canvas, (message, progress) =>
+            onProgress(`Tanggal ${cell.date}: ${message}`, Math.min(0.9, start + (progress || 0) * 0.4 / cellCrops.length)));
+          cellResult.text += `${cellResult.text ? '\n' : ''}${result.text}`;
+          cellWordsByIndex.set(index, result.words || []);
+        }
+      }
     }
     const shiftsByDate = new Map(cellCrops.map((cell, index) => [cell.date, index]));
-    const cellWordsByIndex = new Map();
-    for (const word of cellResult.words) {
-      const rowIndex = Math.floor((word.y1 + word.y2) / 2 / 144);
-      if (!shiftsByDate.has(cellCrops[rowIndex]?.date)) continue;
-      const words = cellWordsByIndex.get(rowIndex) || [];
-      words.push(word);
-      cellWordsByIndex.set(rowIndex, words);
-    }
     const shiftWords = [];
     for (const day of days) {
       if (day.shift === 'OFF') {
@@ -451,8 +594,7 @@ export async function recognizeSchedule(input, config = {}, onProgress = () => {
         source: 'cell-ocr'
       });
     }
-    const selectedHeader = findDateHeader(headerWords);
-    const dateWords = selectedHeader.dateWords.map(item => item.word);
+    const dateWords = headerResult.count < 31 ? gridDateWords : findDateHeader(headerWords).dateWords.map(item => item.word);
     const text = [fullResult.text, nameResult.text, cellResult.text].filter(Boolean).join('\n');
     return {
       text,
