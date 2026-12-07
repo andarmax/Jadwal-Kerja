@@ -17,7 +17,8 @@ const elements = {
   companyLogoThumb: $('#companyLogoThumb'), employeeRole: $('#employeeRole'), profileInput: $('#profileInput'),
   logoInput: $('#logoInput'), restoreInput: $('#restoreInput'), shiftDialog: $('#shiftDialog'),
   shiftForm: $('#shiftForm'), shiftDialogTitle: $('#shiftDialogTitle'), settingsDialog: $('#settingsDialog'),
-  wallpaperDialog: $('#wallpaperDialog'), wallpaperCanvas: $('#wallpaperCanvas')
+  wallpaperDialog: $('#wallpaperDialog'), wallpaperCanvas: $('#wallpaperCanvas'),
+  liveClock: $('#liveClock'), liveDate: $('#liveDate'), todayShift: $('#todayShift')
 };
 const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 const WEEKDAYS = ['SEN', 'SEL', 'RAB', 'KAM', 'JUM', 'SAB', 'MIN'];
@@ -27,6 +28,67 @@ let editDate = null;
 let identity = { profile: null, companyLogo: null, role: 'WAITER/S' };
 let azureConfig = { enabled: false, endpoint: '', key: '' };
 let savingPromise = Promise.resolve();
+let lastWibDateKey = '';
+let latestProgress = 0;
+
+function getWibDateParts(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(date);
+  return Object.fromEntries(parts.map(part => [part.type, part.value]));
+}
+
+function updateLiveClock() {
+  const now = new Date();
+  const timeParts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+  }).formatToParts(now);
+  const values = Object.fromEntries(timeParts.map(part => [part.type, part.value]));
+  elements.liveClock.textContent = `${values.hour}:${values.minute}:${values.second} WIB`;
+  const localizedDate = new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+  }).format(now);
+  elements.liveDate.textContent = localizedDate.replace(/^\p{L}/u, letter => letter.toLocaleUpperCase('id-ID'));
+  const dateParts = getWibDateParts(now);
+  const dateKey = `${dateParts.year}-${dateParts.month}-${dateParts.day}`;
+  if (dateKey !== lastWibDateKey) {
+    lastWibDateKey = dateKey;
+    if (currentRecord) renderResults();
+  }
+  updateTodayShift();
+}
+
+function updateTodayShift() {
+  if (!elements.todayShift) return;
+  const setStatus = (text, className) => {
+    if (elements.todayShift.textContent !== text) elements.todayShift.textContent = text;
+    if (elements.todayShift.className !== className) elements.todayShift.className = className;
+  };
+  if (!currentRecord) {
+    setStatus('Jadwal hari ini belum dibuka', 'today-shift');
+    return;
+  }
+  const today = getWibDateParts();
+  if (Number(today.year) !== currentRecord.year || Number(today.month) !== currentRecord.month) {
+    setStatus('Jadwal hari ini tidak ada di bulan aktif', 'today-shift');
+    return;
+  }
+  const day = currentRecord.days.find(item => item.date === Number(today.day));
+  if (!day || day.shift === 'UNKNOWN') {
+    setStatus('Shift hari ini: perlu verifikasi', 'today-shift today-shift-review');
+    return;
+  }
+  const shifts = {
+    P: 'P (08:00–16:00)',
+    S: 'S (14:00–22:00)',
+    SP: 'SP (10:00–14:00, 17:00–22:00)'
+  };
+  if (day.shift === 'OFF') {
+    setStatus('Hari Ini: Libur (OFF)', 'today-shift today-shift-off');
+  } else {
+    setStatus(`Shift Hari Ini: ${shifts[day.shift]}`, 'today-shift today-shift-work');
+  }
+}
 
 function showError(message) {
   elements.appError.textContent = message;
@@ -39,7 +101,8 @@ function clearError() {
 }
 
 function setProgress(message, fraction) {
-  const percent = Math.max(0, Math.min(100, Math.round(fraction * 100)));
+  if (Number.isFinite(fraction)) latestProgress = Math.max(latestProgress, Math.min(1, fraction));
+  const percent = Math.round(latestProgress * 100);
   elements.progressWrap.hidden = false;
   elements.progressMessage.textContent = message;
   elements.progressPercent.textContent = `${percent}%`;
@@ -115,6 +178,7 @@ function statusLabel(status) {
 function renderResults() {
   if (!currentRecord) {
     elements.results.hidden = true;
+    updateTodayShift();
     return;
   }
   elements.results.hidden = false;
@@ -125,6 +189,7 @@ function renderResults() {
   const messages = [...currentRecord.validation.errors, ...currentRecord.validation.warnings];
   elements.validationNotice.hidden = messages.length === 0;
   elements.validationNotice.textContent = messages.length ? messages.join(' ') : 'Semua tanggal dan kode shift telah lolos validasi.';
+  updateTodayShift();
 
   const stats = [
     ['Hari kerja', currentRecord.stats.workDays, 'hari'],
@@ -158,11 +223,14 @@ function renderResults() {
     empty.className = 'day-card empty';
     dayCards.push(empty);
   }
-  for (const day of currentRecord.days) {
+  const today = getWibDateParts();
+  for (const [index, day] of currentRecord.days.entries()) {
     const card = document.createElement('button');
     card.type = 'button';
-    card.className = `day-card shift-${day.shift.toLowerCase()}${day.source === 'manual' ? ' is-manual' : ''}`;
-    card.setAttribute('aria-label', `Tanggal ${day.date}, shift ${day.shift}, klik untuk mengubah`);
+    const isToday = Number(today.year) === currentRecord.year && Number(today.month) === currentRecord.month && Number(today.day) === day.date;
+    card.className = `day-card shift-${day.shift.toLowerCase()}${day.source === 'manual' ? ' is-manual' : ''}${isToday ? ' is-today' : ''}`;
+    card.style.animationDelay = `${index * 20}ms`;
+    card.setAttribute('aria-label', `Tanggal ${day.date}${isToday ? ', hari ini' : ''}, shift ${day.shift}, klik untuk mengubah`);
     const number = document.createElement('span');
     number.className = 'day-num';
     number.textContent = String(day.date).padStart(2, '0');
@@ -174,6 +242,7 @@ function renderResults() {
     dayCards.push(card);
   }
   elements.calendarGrid.replaceChildren(...dayCards);
+  updateTodayShift();
 }
 
 async function persistCurrentRecord() {
@@ -255,6 +324,7 @@ function openShiftEditor(day) {
 async function handleScan() {
   if (!selectedFile) return;
   clearError();
+  latestProgress = 0;
   elements.scanButton.disabled = true;
   try {
     setProgress('Memuat gambar...', 0.02);
@@ -389,6 +459,7 @@ elements.shiftForm.addEventListener('submit', async event => {
   day.shift = selected.value;
   day.source = 'manual';
   day.raw = '';
+  delete day.redRatio;
   currentRecord.validation.manualEdits = [...new Set([...(currentRecord.validation.manualEdits || []), editDate])];
   updateValidationAfterEdit();
   renderResults();
@@ -454,4 +525,6 @@ async function initialize() {
   }
 }
 
+updateLiveClock();
+setInterval(updateLiveClock, 1000);
 initialize();

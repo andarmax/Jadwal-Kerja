@@ -178,9 +178,10 @@ export function parseAndValidate(ocr, filename = '') {
     days.push({
       date,
       shift: selected?.shift || 'UNKNOWN',
-      source: 'ocr',
+      source: selected?.word.source || 'ocr',
       raw: selected?.token || '',
-      confidence: selected?.word.confidence ?? null
+      confidence: selected?.word.confidence ?? null,
+      ...(Number.isFinite(selected?.word.redRatio) ? { redRatio: selected.word.redRatio } : {})
     });
   }
   const invalidDays = days.filter(day => day.shift === 'UNKNOWN');

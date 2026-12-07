@@ -163,7 +163,9 @@ export async function preprocessImage(file, onProgress = () => {}) {
     onProgress('Menganalisis kemiringan dokumen...', 0.2);
     const angle = findDeskewAngle(scaled);
     onProgress('Meluruskan, menormalkan kontras, dan mengurangi noise...', 0.3);
-    return reduceIsolatedNoise(normalizeContrast(rotateCanvas(scaled, angle)));
+    const colorCanvas = rotateCanvas(scaled, angle);
+    const ocrCanvas = reduceIsolatedNoise(normalizeContrast(rotateCanvas(scaled, angle)));
+    return { canvas: ocrCanvas, colorCanvas, width: ocrCanvas.width, height: ocrCanvas.height };
   } finally {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     bitmap?.close();

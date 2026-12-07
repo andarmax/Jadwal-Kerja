@@ -11,7 +11,8 @@ Buka `index.html` atau aktifkan GitHub Pages untuk branch `main`, folder `/ (roo
 - Upload JPG, PNG, atau WEBP maksimal 10 MB.
 - Pemrosesan gambar Canvas: orientasi EXIF, upscale, grayscale, normalisasi kontras, pengurangan noise, dan deskew.
 - OCR lokal Tesseract.js v5 secara default; Azure AI Vision Read v4.0 opsional melalui pengaturan browser. Jika Azure gagal, aplikasi mencoba Tesseract.js dan menandai hasil agar diverifikasi.
-- Parser tanggal dan nama ANDAR menggunakan bounding box OCR, pengecekan kalender bulanan, peringatan untuk kode shift yang tidak dikenal, dan koreksi manual setiap tanggal.
+- Untuk tabel Lombok Idjo, kolom nama kiri diperbesar 3× untuk menemukan baris ANDAR, header tanggal diperiksa hingga 31 kolom, dan tiap sel shift dibaca dari crop 4×. Kotak merah polos dikenali sebagai OFF lewat rasio piksel warna asli.
+- Pengecekan kalender bulanan menandai tanggal kosong/kode asing agar diverifikasi; setiap tanggal dapat dikoreksi manual. Jam WIB, tanggal hari ini, status shift aktif, serta penanda hari ini pada kalender diperbarui otomatis.
 - Statistik kerja otomatis, arsip bulanan IndexedDB, Backup/Restore JSON, wallpaper Android 1080×1920 PNG, dan PDF A4.
 - Foto profil, logo, dan preferensi disimpan lokal di IndexedDB.
 
