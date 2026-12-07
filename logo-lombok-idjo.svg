@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">Lombok Idjo</title>
+  <circle cx="64" cy="64" r="61" fill="#0c5230"/>
+  <circle cx="64" cy="64" r="53" fill="none" stroke="#d4af37" stroke-width="2"/>
+  <path d="M64 18c-4 17-17 28-33 34 15 1 24 7 28 18 2-17 12-29 30-36-14-1-22-6-25-16Z" fill="#f3d06b"/>
+  <path d="M39 79c15-3 25-1 31 7 4-13 12-21 25-25-5 18-14 31-31 38-9-8-17-13-25-20Z" fill="#77a65b"/>
+  <text x="64" y="106" text-anchor="middle" fill="#fff8df" font-family="Georgia,serif" font-size="12" font-weight="bold" letter-spacing="2">LOMBOK IDJO</text>
+</svg>

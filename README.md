@@ -1,59 +1,31 @@
-# `JADWAL-KERJA AUTO-SCAN AI`
+# ANDAR Schedule Scanner
 
-```text
-┌──────────────────────────────────────────────────────────────┐
-│  STATUS: ONLINE        MODE: SCHEDULE PARSER                 │
-│  TARGET: JADWAL KERJA  FILTER: NAMA PENGGUNA                │
-└──────────────────────────────────────────────────────────────┘
-```
+Aplikasi statis client-side untuk membaca jadwal kerja, memeriksa hasil OCR, mengoreksi shift, dan mengekspor kalender ke wallpaper PNG atau PDF. Tidak membutuhkan backend; file aplikasi berada langsung di root agar dapat dipublikasikan sebagai GitHub Pages.
 
-Aplikasi web satu file untuk membaca foto jadwal kerja, mengambil jadwal berdasarkan nama, lalu menampilkannya dalam tampilan terminal hijau bergaya matrix.
+## Menjalankan
 
-## `> FEATURES`
+Buka `index.html` atau aktifkan GitHub Pages untuk branch `main`, folder `/ (root)`. TailwindCSS, Tesseract.js, jsPDF, dan font dimuat dari CDN sehingga fitur tersebut memerlukan koneksi internet.
 
-- **OCR otomatis** menggunakan Tesseract.js untuk membaca foto atau screenshot jadwal.
-- **Filter nama** agar hanya jadwal pengguna yang dipilih yang ditampilkan.
-- **Editor jadwal langsung** untuk tanggal, hari, shift, jam, dan seragam.
-- **Penyimpanan lokal** melalui `localStorage`, sehingga data tetap tersimpan di browser.
-- **Pencarian jadwal**, statistik hari kerja/jam/libur, dan mode print atau simpan PDF.
-- **Tampilan responsive** dengan nuansa terminal, matrix rain, dan status online.
+## Fitur
 
-## `> QUICK START`
+- Upload JPG, PNG, atau WEBP maksimal 10 MB.
+- Pemrosesan gambar Canvas: orientasi EXIF, upscale, grayscale, normalisasi kontras, pengurangan noise, dan deskew.
+- OCR lokal Tesseract.js v5 secara default; Azure AI Vision Read v4.0 opsional melalui pengaturan browser. Jika Azure gagal, aplikasi mencoba Tesseract.js dan menandai hasil agar diverifikasi.
+- Parser tanggal dan nama ANDAR menggunakan bounding box OCR, pengecekan kalender bulanan, peringatan untuk kode shift yang tidak dikenal, dan koreksi manual setiap tanggal.
+- Statistik kerja otomatis, arsip bulanan IndexedDB, Backup/Restore JSON, wallpaper Android 1080×1920 PNG, dan PDF A4.
+- Foto profil, logo, dan preferensi disimpan lokal di IndexedDB.
 
-1. Buka [`index.html`](./index.html) di browser.
-2. Isi nama, bulan, dan tahun.
-3. Upload foto jadwal, lalu jalankan **SCAN OTOMATIS**.
-4. Periksa atau edit hasilnya langsung di tabel.
-5. Gunakan **PRINT / SAVE PDF** untuk menyimpan jadwal.
+## Privasi
 
-> Untuk OCR yang lebih akurat, gunakan foto yang terang, lurus, dan tidak buram.
+Dengan pengaturan default, gambar diproses oleh OCR lokal di browser dan hasil scan tersimpan di IndexedDB pada perangkat tersebut. Bila Azure OCR diaktifkan, gambar jadwal dikirim langsung ke endpoint Azure yang dimasukkan pengguna. Endpoint dan key disimpan lokal di browser, tidak disertakan dalam Backup JSON, dan tidak dienkripsi oleh aplikasi; hindari menyimpan key pada perangkat bersama. Endpoint Azure harus mengizinkan permintaan browser (CORS).
 
-## `> SHIFT CODES`
+## Kode Shift
 
-| Kode | Keterangan |
-| --- | --- |
-| `P` | Pagi, 08:00 - 16:00 |
-| `S` | Siang, 14:00 - 22:00 |
-| `SP` | Split, 10:00 - 14:00 dan 17:00 - 22:00 |
-| `LIBUR` | Hari libur |
+| Kode | Shift | Jam |
+| --- | --- | --- |
+| `P` | Pagi | 08:00–16:00 |
+| `S` | Siang | 14:00–22:00 |
+| `SP` | Split | 10:00–14:00 dan 17:00–22:00 |
+| `OFF` | Libur | 0 jam |
 
-## `> TECH STACK`
-
-- HTML, CSS, dan JavaScript vanilla
-- [Tesseract.js](https://github.com/naptha/tesseract.js) untuk OCR
-- `localStorage` untuk menyimpan data jadwal di browser
-- Google Fonts: Share Tech Mono
-
-## `> PRIVACY`
-
-Foto jadwal diproses di browser oleh Tesseract.js. Data editan disimpan lokal di browser melalui `localStorage`; aplikasi ini tidak menyediakan backend atau database server.
-
-## `> LICENSE`
-
-Gunakan dan modifikasi sesuai kebutuhan pribadi.
-
-```text
-> SYSTEM READY...
-> UPLOAD YOUR SCHEDULE.
-> FILTER. PARSE. ORGANIZE.
-```
+Hasil OCR tetap perlu diverifikasi; tanggal kosong dan kode tidak dikenal akan ditandai sebagai error/peringatan, bukan diasumsikan benar.
