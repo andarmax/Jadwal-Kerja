@@ -509,10 +509,14 @@ $('#wallpaperButton').addEventListener('click', async () => {
     elements.wallpaperDialog.showModal();
   } catch (error) { showError(error.message); }
 });
-$('#downloadWallpaper').addEventListener('click', event => {
+$('#downloadWallpaper').addEventListener('click', async event => {
   event.preventDefault();
   if (!currentRecord) return;
-  downloadWallpaper(elements.wallpaperCanvas, `Jadwal_ANDAR_${currentRecord.year}-${String(currentRecord.month).padStart(2, '0')}.png`);
+  try {
+    await downloadWallpaper(elements.wallpaperCanvas, `Jadwal_ANDAR_${currentRecord.year}-${String(currentRecord.month).padStart(2, '0')}.png`);
+  } catch (error) {
+    showError(error.message || 'Gagal mengunduh wallpaper PNG.');
+  }
 });
 
 async function initialize() {

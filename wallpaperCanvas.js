@@ -165,9 +165,34 @@ export async function renderWallpaper(canvas, record, identity = {}) {
   return canvas;
 }
 
-export function downloadWallpaper(canvas, filename) {
+export async function downloadWallpaper(canvas, filename) {
+  const dataUrl = canvas.toDataURL('image/png');
+  const binary = atob(dataUrl.split(',')[1]);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  const blob = new Blob([bytes], { type: 'image/png' });
+  const file = new File([blob], filename, { type: 'image/png' });
+
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: filename });
+      return;
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+    }
+  }
+
+  const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
+  anchor.href = url;
   anchor.download = filename;
-  anchor.href = canvas.toDataURL('image/png');
-  anchor.click();
+  anchor.rel = 'noopener';
+  const container = canvas.closest('dialog') || document.body;
+  container.appendChild(anchor);
+  try {
+    anchor.click();
+  } finally {
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
 }
